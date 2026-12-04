@@ -79,6 +79,25 @@ export default {
       if (request.method !== "POST") return json({ ok: false, error: "method" }, 405);
       return handleInquiry(request, env);
     }
+    if (url.pathname.endsWith(".mp4")) return serveVideo(request, env);
     return env.ASSETS.fetch(request);
   },
 };
+
+// iPhone Safari only plays video when the server answers byte-range requests (206).
+async function serveVideo(request, env) {
+  const res = await env.ASSETS.fetch(new Request(request.url, { method: "GET" }));
+  if (!res.ok) return res;
+  const buf = await res.arrayBuffer();
+  const size = buf.byteLength;
+  const base = { "content-type": "video/mp4", "accept-ranges": "bytes", "cache-control": "public, max-age=86400" };
+  const m = /bytes=(\d*)-(\d*)/.exec(request.headers.get("range") || "");
+  if (!m) return new Response(request.method === "HEAD" ? null : buf, { headers: { ...base, "content-length": String(size) } });
+  let start = m[1] === "" ? size - Number(m[2]) : Number(m[1]);
+  let end = m[1] === "" || m[2] === "" ? size - 1 : Math.min(Number(m[2]), size - 1);
+  if (!(start >= 0) || start > end) return new Response(null, { status: 416, headers: { ...base, "content-range": `bytes */${size}` } });
+  return new Response(request.method === "HEAD" ? null : buf.slice(start, end + 1), {
+    status: 206,
+    headers: { ...base, "content-range": `bytes ${start}-${end}/${size}`, "content-length": String(end - start + 1) },
+  });
+}
