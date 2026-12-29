@@ -79,6 +79,9 @@ export default {
       if (request.method !== "POST") return json({ ok: false, error: "method" }, 405);
       return handleInquiry(request, env);
     }
+    if (/^\/contact\/?$/i.test(url.pathname)) {
+      return Response.redirect(`${url.origin}/#contact`, 302);
+    }
     if (url.pathname.endsWith(".mp4")) return serveVideo(request, env);
     return env.ASSETS.fetch(request);
   },
